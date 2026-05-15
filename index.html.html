@@ -1,0 +1,175 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="UTF-8">
+<title>Smart Irrigation Dashboard</title>
+
+<style>
+body {
+  font-family: Arial;
+  background: #eef2f3;
+  text-align: center;
+}
+
+h1 {
+  color: #2c3e50;
+}
+
+.section {
+  margin-top: 25px;
+}
+
+.card {
+  background: white;
+  padding: 15px;
+  margin: 10px;
+  border-radius: 12px;
+  display: inline-block;
+  width: 220px;
+  box-shadow: 0 4px 10px rgba(0,0,0,0.1);
+}
+
+.title {
+  font-weight: bold;
+  color: #555;
+}
+
+.value {
+  font-size: 20px;
+  font-weight: bold;
+  margin-top: 5px;
+}
+
+.big {
+  font-size: 24px;
+  font-weight: bold;
+}
+</style>
+
+</head>
+
+<body>
+
+<h1>🌱 Smart Predictive Irrigation</h1>
+
+<!-- SENSOR -->
+<div class="section">
+<h2>📊 Sensor Data</h2>
+
+<div class="card">
+<div class="title">Soil Moisture</div>
+<div id="soil" class="value">--</div>
+</div>
+
+<div class="card">
+<div class="title">Temperature</div>
+<div id="temp" class="value">--</div>
+</div>
+
+<div class="card">
+<div class="title">Rain</div>
+<div id="rain" class="value">--</div>
+</div>
+</div>
+
+<!-- SYSTEM -->
+<div class="section">
+<h2>⚙ System Status</h2>
+
+<div class="card">
+<div class="title">Pump</div>
+<div id="pump" class="big">--</div>
+</div>
+</div>
+
+<!-- ANALYSIS -->
+<div class="section">
+<h2>🧠 Predictive Analysis</h2>
+
+<div class="card">
+<div class="title">Dry Rate</div>
+<div id="rate" class="value">--</div>
+</div>
+
+<div class="card">
+<div class="title">Time to Dry</div>
+<div id="time" class="value">--</div>
+</div>
+</div>
+
+<!-- DECISION -->
+<div class="section">
+<h2>🤖 System Decision</h2>
+
+<div class="card">
+<div class="title">Prediction</div>
+<div id="prediction" class="big">--</div>
+</div>
+
+<div class="card">
+<div class="title">Reason</div>
+<div id="reason" class="value">--</div>
+</div>
+</div>
+
+<script>
+
+let ESP_IP = "http://10.18.120.94"; // 🔥 apna IP update kar
+
+async function getData() {
+  try {
+    let res = await fetch(ESP_IP + "/data");
+    let data = await res.json();
+
+    // SENSOR
+    document.getElementById("soil").innerText = data.soil;
+    document.getElementById("temp").innerText =
+      isNaN(data.temp) ? "--" : data.temp.toFixed(1) + " °C";
+
+    // 🌧 FIXED RAIN
+    document.getElementById("rain").innerText =
+      data.rain == 0 ? "🌧 Rain" : "☀ No Rain";
+
+    // ⚙ PUMP
+    document.getElementById("pump").innerText =
+      data.pump ? "🟢 ON" : "🔴 OFF";
+
+    // 📊 ANALYSIS
+    document.getElementById("rate").innerText =
+      data.dryRate > 0 ? data.dryRate : 0;
+
+    document.getElementById("time").innerText =
+      data.time == 999 ? "Stable" : (data.time * 2) + " sec";
+
+    // 🤖 PREDICTION
+    document.getElementById("prediction").innerText =
+      data.prediction;
+
+    // 🧠 REASON ENGINE
+    let reason = "";
+
+    if (data.prediction.includes("Rain"))
+      reason = "Rain detected";
+    else if (data.prediction.includes("Wet"))
+      reason = "Soil already wet";
+    else if (data.prediction.includes("Dry"))
+      reason = "Soil dry";
+    else if (data.prediction.includes("Predictive"))
+      reason = "Soil drying fast";
+    else
+      reason = "Normal condition";
+
+    document.getElementById("reason").innerText = reason;
+
+  } catch (err) {
+    console.log("Error:", err);
+  }
+}
+
+setInterval(getData, 2000);
+getData();
+
+</script>
+
+</body>
+</html>

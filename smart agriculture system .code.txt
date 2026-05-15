@@ -1,0 +1,168 @@
+#include <WiFi.h>
+#include <DHT.h>
+#include <WebServer.h>
+
+
+const char* ssid = "JayHotspot";
+const char* password = "123456789";
+
+
+WebServer serverWeb(80);
+
+
+#define DHTPIN 4
+#define DHTTYPE DHT22
+DHT dht(DHTPIN, DHTTYPE);
+
+
+const int soilPin = 34;
+const int rainPin = 25;
+const int relayPin = 5;
+
+
+int thresholdDry = 2500;
+int thresholdPredict = 2000;
+
+
+int prevSoil = 0;
+int lastRate = 0;
+bool pumpState = false;
+String predictionMsg = "";
+
+
+int relayState = 0;
+int lastRelayState = -1;
+
+
+int rainStable = 1;
+int rainCount = 0;
+
+-
+void handleData() {
+  serverWeb.sendHeader("Access-Control-Allow-Origin", "*");
+
+  String json = "{";
+  json += "\"soil\":" + String(analogRead(soilPin)) + ",";
+  json += "\"temp\":" + String(dht.readTemperature()) + ",";
+  json += "\"rain\":" + String(rainStable) + ",";
+  json += "\"pump\":" + String(pumpState) + ",";
+  json += "\"rate\":" + String(lastRate) + ",";
+  json += "\"prediction\":\"" + predictionMsg + "\"";
+  json += "}";
+
+  serverWeb.send(200, "application/json", json);
+}
+
+-
+void setup() {
+  Serial.begin(115200);
+
+  pinMode(relayPin, OUTPUT);
+  pinMode(rainPin, INPUT);
+
+  digitalWrite(relayPin, HIGH);
+
+  dht.begin();
+
+  WiFi.begin(ssid, password);
+  Serial.print("Connecting");
+
+  while (WiFi.status() != WL_CONNECTED) {
+    delay(500);
+    Serial.print(".");
+  }
+
+  Serial.println("\nConnected!");
+  Serial.println(WiFi.localIP());
+
+  serverWeb.on("/data", handleData);
+  serverWeb.begin();
+}
+
+
+void loop() {
+
+  serverWeb.handleClient();
+
+  int soil = analogRead(soilPin);
+  int rain = digitalRead(rainPin);
+
+  
+  if (rain == 0) {   
+    rainCount++;
+  } else {
+    rainCount = 0;
+  }
+
+  if (rainCount > 2) {
+    rainStable = 0;  
+  } else {
+    rainStable = 1;  
+  }
+
+ 
+  int rate = prevSoil - soil;
+  if (rate < 0) rate = 0;
+  lastRate = rate;
+
+ 
+
+ 
+  if (rainStable == 0) {
+    relayState = 0;
+    predictionMsg = "Rain → Pump OFF";
+  }
+
+ 
+  else if (soil < 1500) {
+    relayState = 0;
+    predictionMsg = "Soil Wet";
+  }
+
+  
+  else if (soil > thresholdDry) {
+    relayState = 1;
+    predictionMsg = "Dry → Pump ON";
+  }
+
+  else if (soil > thresholdPredict && lastRate > 5) {
+    relayState = 1;
+    predictionMsg = "Predictive ON";
+  }
+
+ 
+  else {
+    relayState = 0;
+    predictionMsg = "Stable";
+  }
+
+  
+  if (relayState != lastRelayState) {
+
+    if (relayState == 1) {
+      digitalWrite(relayPin, LOW);   
+      pumpState = true;
+      Serial.println("PUMP ON");
+    } else {
+      digitalWrite(relayPin, HIGH);  
+      pumpState = false;
+      Serial.println("PUMP OFF");
+    }
+
+    lastRelayState = relayState;
+  }
+
+  prevSoil = soil;
+
+  
+  Serial.print("Soil: ");
+  Serial.print(soil);
+  Serial.print(" | Rain: ");
+  Serial.print(rainStable);
+  Serial.print(" | Pump: ");
+  Serial.print(pumpState);
+  Serial.print(" | Mode: ");
+  Serial.println(predictionMsg);
+
+  delay(2000);
+}
